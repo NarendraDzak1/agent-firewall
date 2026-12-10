@@ -146,7 +146,7 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
 }
 
 /** Satu tool call: validasi → gateway → catat → eksekusi / blokir / tahan. */
-async function handleToolCall(
+export async function handleToolCall(
   sessionId: string,
   use: ToolUseBlock,
   gateway: Gateway,

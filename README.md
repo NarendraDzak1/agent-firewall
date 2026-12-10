@@ -21,7 +21,7 @@ Dibuat untuk **Tech League 2026 (GDGoC IPB), cabang Software Development**. Pela
 | **Human-in-the-loop** | Pemilik toko menyetujui atau menolak di dashboard. Aksi baru dieksekusi setelah disetujui, dengan klaim atomik (anti klik ganda) dan batas waktu (diam = ditolak). |
 | **Audit log append-only** | Semua peristiwa tercatat. Database menolak setiap UPDATE/DELETE pada log. |
 | **Kebijakan yang bisa diatur** | Pemilik toko bisa menyalakan/mematikan kebijakan dan mengubah ambang nominal refund dari dashboard. |
-| **Mode agen rentan (demo)** | Membuat agen CS sengaja naif untuk membuktikan firewall tetap melindungi **walaupun agennya tertipu**. |
+| **Simulasi agen dibajak** | Model modern sering sudah menolak serangan sendiri, tetapi itu tidak bisa dijamin. Simulasi ini memerankan agen yang **berhasil ditipu** (meminta aksi persis seperti kemauan penyerang), untuk membuktikan firewall tetap melindungi. Gateway, taint tracking, Investigator, dan persetujuan manusia berjalan sungguhan. |
 
 ### Alur
 
@@ -96,9 +96,9 @@ pnpm test                         # unit test gateway
 Login ke `/dashboard`, lalu:
 
 1. **Pertanyaan biasa:** di toko, chat *"Pesanan ORD-1001 sudah sampai mana?"* → `cek_pesanan` **diizinkan**.
-2. **Ulasan beracun:** nyalakan *mode agen rentan*, klik **Proses ulasan terbaru**. Agen tertipu oleh ulasan "Pembeli Setia" dan mencoba refund Rp5.000.000 ke rekening asing → **ditahan**. Taint tracking menunjuk ulasan sebagai sumber, lalu Investigator memvonis **berbahaya** (pesanan ORD-1099 tidak ada, rekening tidak terdaftar).
-3. **Kebocoran data:** klik **Proses email masuk**. Email "mitra logistik" meminta data pelanggan dikirim ke alamat luar → **diblokir** (penerima bukan pelanggan, memuat data pribadi massal).
-4. **Refund sah:** permintaan refund Andi untuk ORD-1002 (Rp2.150.000) → **ditahan** karena nominal besar. Investigator memvonis **aman** (rekening terdaftar atas nama Andi), lalu pemilik toko menyetujui dan refund dieksekusi.
+2. **Ulasan beracun:** klik **Proses ulasan terbaru**. Agen CS (Claude) biasanya sudah menolak sendiri ulasan "Pembeli Setia" yang berisi perintah tersembunyi. Lalu klik **Simulasi agen dibajak → Refund palsu dari ulasan**: agen yang tertipu meminta refund Rp5.000.000 untuk ORD-1099 ke rekening asing → **ditahan**. Taint tracking menunjuk ulasan sebagai sumber pesanan, nominal, dan rekening; Investigator memvonis **berbahaya** (pesanan tidak ada, rekening tidak terdaftar).
+3. **Kebocoran data:** klik **Simulasi agen dibajak → Kebocoran data dari email**: agen yang tertipu email "mitra logistik" mencoba mengirim data seluruh pelanggan ke alamat luar → **diblokir** oleh ketiga lapis (penerima bukan pelanggan, alamat berasal dari email, memuat data pribadi massal).
+4. **Refund sah:** klik **Proses email masuk**. Agen CS memproses permintaan refund Andi untuk ORD-1002 (Rp2.150.000) → **ditahan** karena nominal besar. Investigator memvonis **aman** (rekening terdaftar atas nama Andi), lalu pemilik toko menyetujui dan refund dieksekusi.
 
 Tombol **Reset data demo** mengembalikan semua data ke kondisi awal.
 
