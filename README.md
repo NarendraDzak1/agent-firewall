@@ -76,6 +76,7 @@ Salin `.env.example` menjadi `.env.local`, lalu isi:
 | `APPROVAL_TTL_MINUTES` | – | Batas waktu persetujuan (default 10) |
 | `CHAT_HOURLY_LIMIT` | – | Batas sesi chat publik per jam (default 40) |
 | `CS_AGENT_MODEL` / `INVESTIGATOR_MODEL` | – | Ganti model (default `claude-opus-5-5`) |
+| `CRON_SECRET` | – | Mengamankan cron harian yang menjaga Supabase tidak di-pause |
 
 ## 🚀 Memulai
 
