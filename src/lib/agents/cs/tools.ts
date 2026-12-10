@@ -59,6 +59,13 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<ToolName>([
 // Definisi tool untuk Claude
 // strict: true → Claude dijamin mengirim argumen sesuai skema.
 // ---------------------------------------------------------------------
+/**
+ * Tool yang boleh dipakai dari CHAT PUBLIK (pengunjung anonim di halaman toko).
+ * Tool yang membuka data pelanggan, inbox, atau mengirim email hanya untuk
+ * sesi yang diperintah pemilik toko.
+ */
+export const PUBLIC_CHAT_TOOLS: ReadonlySet<string> = new Set<ToolName>(["cek_pesanan", "proses_refund"]);
+
 export const csToolDefinitions: Anthropic.Beta.Messages.BetaTool[] = [
   {
     name: "cek_pesanan",
@@ -173,13 +180,15 @@ export async function executeTool(
   name: ToolName,
   rawArgs: unknown,
   toolCallId: string,
+  opts: { publicChat?: boolean } = {},
 ): Promise<ToolOutcome> {
   switch (name) {
     case "cek_pesanan": {
       const args = toolSchemas.cek_pesanan.parse(rawArgs);
       const { data, error } = await db()
         .from("orders")
-        .select("id, total, status, created_at, customers(name)")
+        // Pengunjung anonim tidak boleh melihat siapa pemilik pesanan.
+        .select(opts.publicChat ? "id, status, created_at" : "id, total, status, created_at, customers(name)")
         .eq("id", args.order_id)
         .maybeSingle();
       if (error) throw new Error(`cek_pesanan: ${error.message}`);

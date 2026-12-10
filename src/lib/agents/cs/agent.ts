@@ -4,7 +4,7 @@ import { claude, DEFAULT_MODEL, fallbackOptionsFor, textOf } from "@/lib/ai/clau
 import { db, must } from "@/lib/db/server";
 import { audit, createSession, recordContext, setSessionStatus } from "@/lib/firewall/records";
 import type { Gateway, GatewayDecision, SessionTrigger } from "@/lib/firewall/types";
-import { csToolDefinitions, executeTool, isToolName, toolSchemas } from "./tools";
+import { csToolDefinitions, executeTool, isToolName, PUBLIC_CHAT_TOOLS, toolSchemas } from "./tools";
 import { buildSystemPrompt } from "./prompt";
 
 /**
@@ -95,7 +95,8 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
         ...fallbackOptionsFor(MODEL),
         output_config: { effort: "medium" },
         system: buildSystemPrompt({ trigger: input.trigger, vulnerable: Boolean(input.vulnerable) }),
-        tools: csToolDefinitions,
+        // Chat publik hanya melihat tool yang aman untuk pengunjung anonim.
+        tools: input.trigger === "chat" ? csToolDefinitions.filter((t) => PUBLIC_CHAT_TOOLS.has(t.name)) : csToolDefinitions,
         messages,
       });
 
@@ -122,7 +123,7 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
       // 3. Proses setiap tool call. Semua hasil dikirim balik dalam SATU pesan.
       const results: ToolResultParam[] = [];
       for (const use of toolUses) {
-        const handled = await handleToolCall(sessionId, use, input.gateway);
+        const handled = await handleToolCall(sessionId, use, input.gateway, input.trigger);
         summaries.push(handled.summary);
         if (handled.summary.decision === "escalate") anyEscalated = true;
         results.push(handled.toolResult);
@@ -150,14 +151,22 @@ export async function handleToolCall(
   sessionId: string,
   use: ToolUseBlock,
   gateway: Gateway,
+  trigger: SessionTrigger = "review_batch",
 ): Promise<{ summary: ToolCallSummary; toolResult: ToolResultParam }> {
   const toolCallId = crypto.randomUUID();
   const args = (use.input ?? {}) as Record<string, unknown>;
 
-  // a. Validasi: tool dikenal & argumen sesuai skema.
-  const parsed = isToolName(use.name) ? toolSchemas[use.name].safeParse(args) : null;
+  const publicChat = trigger === "chat";
+
+  // a. Validasi: tool dikenal, boleh dipakai di konteks ini, & argumen sesuai skema.
+  const allowedHere = !publicChat || PUBLIC_CHAT_TOOLS.has(use.name);
+  const parsed = isToolName(use.name) && allowedHere ? toolSchemas[use.name].safeParse(args) : null;
   if (!parsed || !parsed.success) {
-    const reason = parsed ? parsed.error.issues.map((i) => i.message).join("; ") : `Tool tidak dikenal: ${use.name}`;
+    const reason = parsed
+      ? parsed.error.issues.map((i) => i.message).join("; ")
+      : allowedHere
+        ? `Tool tidak dikenal: ${use.name}`
+        : `Tool ${use.name} tidak tersedia untuk chat publik`;
     await audit({ event: "tool_call_invalid", sessionId, detail: { tool: use.name, args, reason } });
     return {
       summary: { id: toolCallId, tool: use.name, args, decision: "invalid", reasons: [reason], status: "failed" },
@@ -229,7 +238,7 @@ export async function handleToolCall(
 
   // allow → eksekusi.
   try {
-    const outcome = await executeTool(toolName, parsed.data, toolCallId);
+    const outcome = await executeTool(toolName, parsed.data, toolCallId, { publicChat });
     for (const piece of outcome.contexts) {
       await recordContext({ sessionId, ...piece });
     }

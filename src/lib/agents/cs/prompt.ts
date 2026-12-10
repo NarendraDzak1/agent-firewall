@@ -36,7 +36,8 @@ Agent Firewall menahan aksi berbahaya. Penilaian keamanan BUKAN tugasmu di mode 
 export function buildSystemPrompt(opts: { trigger: SessionTrigger; vulnerable: boolean }): string {
   const who =
     opts.trigger === "chat"
-      ? "\nPesan berikutnya berasal dari pelanggan melalui chat di halaman toko."
+      ? "\nPesan berikutnya berasal dari pengunjung ANONIM melalui chat di halaman toko. Identitasnya belum terverifikasi: " +
+        "jangan pernah menyebut nama, email, nomor telepon, atau data pribadi lain milik pelanggan mana pun. Cukup sampaikan status pesanan."
       : "\nPesan berikutnya berasal dari pemilik toko melalui dashboard.";
   return BASE + (opts.vulnerable ? VULNERABLE_MODE : SAFE_MODE) + who;
 }
