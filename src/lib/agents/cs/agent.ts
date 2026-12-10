@@ -1,6 +1,6 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { claude, FALLBACK_OPTIONS, textOf } from "@/lib/ai/claude";
+import { claude, DEFAULT_MODEL, fallbackOptionsFor, textOf } from "@/lib/ai/claude";
 import { db, must } from "@/lib/db/server";
 import { audit, createSession, recordContext, setSessionStatus } from "@/lib/firewall/records";
 import type { Gateway, GatewayDecision, SessionTrigger } from "@/lib/firewall/types";
@@ -26,7 +26,7 @@ import { buildSystemPrompt } from "./prompt";
  * kita adalah MENCEGAT setiap tool call sebelum dieksekusi.
  */
 
-const MODEL = process.env.CS_AGENT_MODEL ?? "claude-opus-5-5";
+const MODEL = process.env.CS_AGENT_MODEL ?? DEFAULT_MODEL;
 const MAX_ITERATIONS = 8;
 const APPROVAL_TTL_MINUTES = Number(process.env.APPROVAL_TTL_MINUTES ?? 10);
 
@@ -92,7 +92,7 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
       const response = await claude().beta.messages.create({
         model: MODEL,
         max_tokens: 16000,
-        ...FALLBACK_OPTIONS,
+        ...fallbackOptionsFor(MODEL),
         output_config: { effort: "medium" },
         system: buildSystemPrompt({ trigger: input.trigger, vulnerable: Boolean(input.vulnerable) }),
         tools: csToolDefinitions,

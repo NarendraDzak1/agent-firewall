@@ -49,7 +49,7 @@ Penjelasan lengkap: [`docs/ARSITEKTUR.md`](docs/ARSITEKTUR.md) · skema data: [`
 ## 🧰 Tech Stack
 
 - **Next.js 16** (App Router, Server Actions, Route Handlers) + **TypeScript** + **Tailwind CSS 4**
-- **Claude API** (Anthropic SDK, `claude-opus-5-5`): agen CS & agen Investigator dengan *tool use* dan loop manual
+- **Claude API** (Anthropic SDK, `claude-haiku-5-5` — hemat biaya, bisa diganti per agen): agen CS & agen Investigator dengan *tool use* dan loop manual
 - **Supabase** (PostgreSQL): data toko & data firewall, RLS aktif, akses hanya dari server
 - **Zod**: validasi argumen tool & input
 - **Vercel**: hosting (region Tokyo `hnd1`, dekat dengan database)
@@ -75,7 +75,7 @@ Salin `.env.example` menjadi `.env.local`, lalu isi:
 | `SESSION_SECRET` | ✅ | ≥ 32 karakter acak untuk menandatangani cookie sesi |
 | `APPROVAL_TTL_MINUTES` | – | Batas waktu persetujuan (default 10) |
 | `CHAT_HOURLY_LIMIT` | – | Batas sesi chat publik per jam (default 40) |
-| `CS_AGENT_MODEL` / `INVESTIGATOR_MODEL` | – | Ganti model (default `claude-opus-5-5`) |
+| `CS_AGENT_MODEL` / `INVESTIGATOR_MODEL` | – | Ganti model (default `claude-haiku-5-5`) |
 | `CRON_SECRET` | – | Mengamankan cron harian yang menjaga Supabase tidak di-pause |
 
 ## 🚀 Memulai

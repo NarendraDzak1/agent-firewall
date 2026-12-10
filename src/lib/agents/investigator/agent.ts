@@ -1,6 +1,6 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { claude, FALLBACK_OPTIONS } from "@/lib/ai/claude";
+import { claude, DEFAULT_MODEL, fallbackOptionsFor } from "@/lib/ai/claude";
 import { db, must } from "@/lib/db/server";
 import { audit } from "@/lib/firewall/records";
 import { INVESTIGATOR_SYSTEM_PROMPT } from "./prompt";
@@ -25,7 +25,7 @@ import {
  * dan aksi yang ditahan baru dieksekusi jika pemilik toko menyetujui.
  */
 
-const MODEL = process.env.INVESTIGATOR_MODEL ?? "claude-opus-5-5";
+const MODEL = process.env.INVESTIGATOR_MODEL ?? DEFAULT_MODEL;
 const MAX_ITERATIONS = 10;
 
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
@@ -80,7 +80,7 @@ export async function investigate(toolCallId: string): Promise<InvestigationResu
       const response = await claude().beta.messages.create({
         model: MODEL,
         max_tokens: 16000,
-        ...FALLBACK_OPTIONS,
+        ...fallbackOptionsFor(MODEL),
         output_config: { effort: "medium" },
         system: INVESTIGATOR_SYSTEM_PROMPT,
         tools: investigatorToolDefinitions,

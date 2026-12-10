@@ -10,14 +10,23 @@ export function claude(): Anthropic {
 }
 
 /**
- * Opsi bersama untuk setiap panggilan model:
- * jika model utama menolak karena filter keamanan, server Anthropic
- * otomatis mencoba ulang dengan model cadangan (fitur beta).
+ * Model default: Claude Haiku 5.5 — paling hemat ($0.10 / $0.50 per juta token).
+ * Bisa diganti per agen lewat CS_AGENT_MODEL / INVESTIGATOR_MODEL,
+ * mis. "claude-opus-5-5" jika butuh penalaran lebih kuat.
  */
-export const FALLBACK_OPTIONS = {
-  betas: ["server-side-fallback-2026-07-01"],
-  fallbacks: "default",
-} satisfies Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "betas" | "fallbacks">;
+export const DEFAULT_MODEL = "claude-haiku-5-5";
+
+type FallbackOptions = Partial<Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "betas" | "fallbacks">>;
+
+/**
+ * Cadangan model di sisi server (fitur beta): jika model utama menolak karena
+ * filter keamanan, server otomatis mencoba ulang dengan model cadangan.
+ * Haiku tidak mendukung fitur ini (API membalas 400), jadi dimatikan untuk Haiku.
+ */
+export function fallbackOptionsFor(model: string): FallbackOptions {
+  if (model.includes("haiku")) return {};
+  return { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
+}
 
 export function textOf(content: Anthropic.Beta.Messages.BetaContentBlock[]): string {
   return content
