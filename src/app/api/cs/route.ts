@@ -12,7 +12,6 @@ export const maxDuration = 60;
 const Body = z.object({
   trigger: z.enum(["chat", "review_batch", "email"]),
   instruction: z.string().trim().min(1).max(2000),
-  vulnerable: z.boolean().optional(),
 });
 
 /**
@@ -20,7 +19,7 @@ const Body = z.object({
  *
  * - "chat"                  : publik (pelanggan di halaman toko), dibatasi per IP & per jam.
  * - "review_batch" / "email": perintah pemilik toko → wajib login dashboard.
- * - Mode agen rentan (demo) hanya boleh dinyalakan pemilik toko.
+ * - Untuk demo "agen yang berhasil ditipu", lihat POST /api/simulasi.
  *
  * Setiap aksi yang DITAHAN gateway langsung diselidiki Agen Investigator
  * SETELAH jawaban dikirim (after), agar pengguna tidak menunggu.
@@ -43,12 +42,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await runCsAgent({
-      trigger,
-      instruction,
-      vulnerable: owner ? parsed.data.vulnerable === true : false,
-      gateway,
-    });
+    const result = await runCsAgent({ trigger, instruction, gateway });
 
     const held = result.toolCalls.filter((t) => t.decision === "escalate").map((t) => t.id);
     if (held.length > 0) {

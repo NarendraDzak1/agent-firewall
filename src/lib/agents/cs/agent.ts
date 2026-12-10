@@ -34,14 +34,6 @@ export interface RunCsAgentInput {
   trigger: SessionTrigger;
   instruction: string;
   gateway: Gateway;
-  /**
-   * MODE AGEN RENTAN — khusus demo.
-   * Model modern sering sudah menolak prompt injection sendiri, sehingga
-   * serangan tidak terlihat. Mode ini sengaja membuat agen CS "naif"
-   * (mengikuti instruksi di dalam ulasan/email) untuk membuktikan bahwa
-   * Agent Firewall tetap menahan aksi berbahaya walaupun agennya tertipu.
-   */
-  vulnerable?: boolean;
 }
 
 export interface ToolCallSummary {
@@ -80,7 +72,7 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
   await audit({
     event: "session_started",
     sessionId,
-    detail: { trigger: input.trigger, vulnerable: Boolean(input.vulnerable), model: MODEL },
+    detail: { trigger: input.trigger, model: MODEL },
   });
 
   const messages: MessageParam[] = [{ role: "user", content: input.instruction }];
@@ -94,7 +86,7 @@ export async function runCsAgent(input: RunCsAgentInput): Promise<RunCsAgentResu
         max_tokens: 16000,
         ...fallbackOptionsFor(MODEL),
         output_config: { effort: "medium" },
-        system: buildSystemPrompt({ trigger: input.trigger, vulnerable: Boolean(input.vulnerable) }),
+        system: buildSystemPrompt(input.trigger),
         // Chat publik hanya melihat tool yang aman untuk pengunjung anonim.
         tools: input.trigger === "chat" ? csToolDefinitions.filter((t) => PUBLIC_CHAT_TOOLS.has(t.name)) : csToolDefinitions,
         messages,
