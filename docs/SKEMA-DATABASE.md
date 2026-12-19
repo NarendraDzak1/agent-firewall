@@ -1,6 +1,6 @@
-# Draf Skema Database (untuk didiskusikan tim)
+# Skema Database
 
-Status: 4 keputusan utama sudah ditetapkan (lihat bagian bawah). Masih boleh diubah tim sebelum menulis migrasi SQL.
+Skema ini sudah diterapkan lewat `supabase/migrations/0001…0008`. Keputusan desain utama ada di bagian bawah.
 
 Ada dua kelompok tabel:
 - **Dunia toko** — data bisnis toko demo yang dilayani Agen CS.
@@ -22,11 +22,27 @@ Ada dua kelompok tabel:
 ### `orders` — pesanan
 | Kolom | Tipe | Catatan |
 |---|---|---|
-| id | text PK | format mudah dibaca, mis. `ORD-1001` |
+| id | text PK | data contoh `ORD-1001`; pesanan dari checkout memakai 8 digit acak, mis. `ORD-48213957` |
 | customer_id | uuid FK → customers | |
-| total | integer | rupiah, tanpa desimal |
+| total | integer | rupiah, tanpa desimal (termasuk ongkir) |
 | status | text | `dibayar` / `dikirim` / `selesai` / `dibatalkan` / `direfund` |
+| shipping_name, shipping_phone, shipping_address | text | data pengiriman; kosong untuk data contoh lama |
+| shipping_method | text | `reguler` / `ekspres` |
+| shipping_cost | integer | rupiah |
+| payment_method | text | `transfer` / `ewallet` / `cod` (simulasi) |
+| source | text | `seed` = data contoh, `checkout` = dibuat pembeli |
 | created_at | timestamptz | |
+
+### `order_items` — rincian barang per pesanan
+| Kolom | Tipe | Catatan |
+|---|---|---|
+| id | bigint PK | |
+| order_id | text FK → orders | ikut terhapus bila pesanannya dihapus |
+| product_name | text | |
+| unit_price | integer | harga disalin saat checkout, supaya pesanan lama tidak ikut berubah |
+| quantity | integer | 1–20 |
+
+Pesanan baru hanya dibuat lewat fungsi `place_order()` (satu transaksi: pelanggan + pesanan + item).
 
 ### `customer_accounts` — rekening terdaftar milik pelanggan (keputusan #1)
 | Kolom | Tipe | Catatan |
@@ -87,7 +103,7 @@ Bukti kunci Investigator: "rekening tujuan refund **tidak terdaftar** atas nama 
 | Kolom | Tipe | Catatan |
 |---|---|---|
 | id | uuid PK | |
-| trigger | text | `chat` / `review_batch` / `email` |
+| trigger | text | `chat` / `review_batch` / `email` / `pemilik` |
 | user_instruction | text | instruksi awal |
 | status | text | `berjalan` / `menunggu_approval` / `selesai` / `gagal` |
 | created_at | timestamptz | |

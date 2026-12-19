@@ -107,7 +107,7 @@ Tombol **Reset data demo** mengembalikan semua data ke kondisi awal.
 | Halaman | Kredensial |
 |---|---|
 | Toko (`/`) | Tanpa login |
-| Dashboard pemilik toko (`/dashboard`) | Email: `pemilik@tokokita.example` · Kata sandi: `TODO: isi saat deploy` |
+| Dashboard pemilik toko (`/dashboard`) | Email: `pemilik@lereng.example` · Kata sandi: `TODO: isi saat deploy` |
 
 > Semua data (pelanggan, pesanan, rekening, email) adalah **data sintetis**. Refund dan email hanya disimulasikan.
 
