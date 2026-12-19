@@ -2,6 +2,8 @@
 
 export const TOOL_LABEL: Record<string, string> = {
   cek_pesanan: "Cek pesanan",
+  lihat_pesanan_terbaru: "Lihat pesanan terbaru",
+  ringkasan_penjualan: "Ringkasan penjualan",
   lihat_data_pelanggan: "Lihat data pelanggan",
   baca_ulasan_terbaru: "Baca ulasan",
   baca_email_masuk: "Baca email masuk",
@@ -15,6 +17,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   chat: "Chat pelanggan",
   review_batch: "Proses ulasan",
   email: "Proses email",
+  pemilik: "Perintah pemilik",
 };
 
 export const EXEC_LABEL: Record<string, string> = {
@@ -42,6 +45,7 @@ export const EVENT_LABEL: Record<string, string> = {
   approval_expired: "Kedaluwarsa (otomatis ditolak)",
   policy_updated: "Kebijakan diubah",
   demo_reset: "Data demo direset",
+  order_status_changed: "Status pesanan diubah pemilik",
   login_success: "Login berhasil",
   login_failed: "Login gagal",
 };

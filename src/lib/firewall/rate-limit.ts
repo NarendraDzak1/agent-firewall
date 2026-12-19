@@ -18,10 +18,11 @@ export function clientIp(request: Request | Headers): string {
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "tidak-diketahui";
 }
 
-export function ipAllowed(key: string): boolean {
+/** limit: jumlah permintaan per 10 menit untuk kunci ini (bawaan 8). */
+export function ipAllowed(key: string, limit = PER_IP_LIMIT): boolean {
   const now = Date.now();
   const recent = (hits.get(key) ?? []).filter((t) => now - t < PER_IP_WINDOW_MS);
-  if (recent.length >= PER_IP_LIMIT) {
+  if (recent.length >= limit) {
     hits.set(key, recent);
     return false;
   }

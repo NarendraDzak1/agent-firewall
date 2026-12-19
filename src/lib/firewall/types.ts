@@ -6,7 +6,8 @@ export type SourceType = "owner" | "customer_chat" | "review" | "email" | "datab
 
 export type Decision = "allow" | "block" | "escalate";
 
-export type SessionTrigger = "chat" | "review_batch" | "email";
+/** chat = pengunjung toko; lainnya = diperintah pemilik toko dari dashboard. */
+export type SessionTrigger = "chat" | "review_batch" | "email" | "pemilik";
 
 /** Permintaan tool call dari agen bisnis yang dicegat gateway. */
 export interface ToolCallRequest {

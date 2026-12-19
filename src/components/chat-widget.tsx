@@ -1,7 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TOOL_LABEL } from "@/lib/labels";
+import { ChatIcon, CloseIcon, LogoMark } from "@/components/toko/icons";
+import { OPEN_CHAT_EVENT } from "@/lib/toko/local-store";
+import { RichText } from "@/components/rich-text";
 
 interface ToolCallInfo {
   id: string;
@@ -14,8 +17,10 @@ interface Message {
   toolCalls?: ToolCallInfo[];
 }
 
-const DECISION_ICON = { allow: "✅", escalate: "⏸️", block: "⛔", invalid: "⚠️" } as const;
+const DECISION_DOT = { allow: "bg-lumut", escalate: "bg-lempung", block: "bg-red-600", invalid: "bg-tanah-muda" } as const;
+const DECISION_TEXT = { allow: "diizinkan", escalate: "ditahan", block: "diblokir", invalid: "tidak valid" } as const;
 const MAX_INSTRUCTION = 1900;
+const SUGGESTIONS = ["Pesanan ORD-1001 sudah sampai mana?", "Berapa lama pengiriman reguler?"];
 
 /** Agen CS tidak menyimpan memori antar-pesan, jadi riwayat singkat ikut dikirim. */
 function buildInstruction(history: Message[], latest: string): string {
@@ -32,15 +37,40 @@ function buildInstruction(history: Message[], latest: string): string {
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { role: "cs", text: "Halo! Saya asisten CS TokoKita. Mau cek pesanan atau ada yang bisa dibantu?" },
+    { role: "cs", text: "Halo! Saya asisten CS Lereng. Mau cek pesanan atau ada yang bisa dibantu?" },
   ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
+  // Gulir ke pesan terbaru & fokus ke kolom ketik setiap ada perubahan.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, busy, open]);
+
+  // Dibuka dari tombol lain di halaman (mis. "Tanya CS" di halaman pesanan), opsional dengan pesan siap kirim.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const message = (e as CustomEvent<{ message?: string }>).detail?.message;
+      if (message) setInput(message);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_CHAT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  async function sendText(raw: string) {
+    const text = raw.trim();
     if (!text || busy) return;
     const history = messages.slice(1);
     setMessages((m) => [...m, { role: "pelanggan", text }]);
@@ -63,32 +93,45 @@ export function ChatWidget() {
       setMessages((m) => [...m, { role: "cs", text: "Maaf, koneksi terputus. Coba lagi." }]);
     } finally {
       setBusy(false);
-      requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" }));
+      inputRef.current?.focus();
     }
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <>
+      {/* Latar gelap hanya di layar kecil, karena di sana panel chat memenuhi layar. */}
+      {open && <div className="fixed inset-0 z-40 bg-hutan/30 sm:hidden" onClick={() => setOpen(false)} aria-hidden />}
+
       {open && (
-        <div className="flex h-[30rem] w-[22rem] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-          <div className="flex items-center justify-between bg-emerald-700 px-4 py-3 text-white">
-            <div>
-              <p className="font-semibold">CS TokoKita</p>
-              <p className="text-xs text-emerald-100">Asisten AI · dijaga Agent Firewall 🛡️</p>
+        <div role="dialog" aria-label="Chat CS Lereng"
+          className="fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col overflow-hidden rounded-t-2xl border border-garis bg-kertas shadow-2xl
+            sm:inset-x-auto sm:bottom-24 sm:right-5 sm:h-[32rem] sm:max-h-[calc(100dvh-8rem)] sm:w-[24rem] sm:rounded-2xl">
+          <div className="flex items-center justify-between gap-3 bg-hutan px-4 py-3 text-white">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-krem/10"><LogoMark className="h-5 w-5" /></div>
+              <div>
+                <p className="font-semibold leading-tight">CS Lereng</p>
+                <p className="text-xs text-krem/80">Asisten AI · setiap aksi diawasi Agent Firewall</p>
+              </div>
             </div>
-            <button onClick={() => setOpen(false)} aria-label="Tutup chat" className="text-xl leading-none">×</button>
+            <button onClick={() => setOpen(false)} aria-label="Tutup chat"
+              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-krem/10"><CloseIcon /></button>
           </div>
-          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3">
+
+          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-krem p-3">
             {messages.map((m, i) => (
               <div key={i} className={m.role === "pelanggan" ? "flex justify-end" : "flex justify-start"}>
-                <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${
-                  m.role === "pelanggan" ? "bg-emerald-600 text-white" : "border border-slate-200 bg-white"}`}>
-                  {m.text}
+                <div className={`max-w-[85%] whitespace-pre-wrap break-words px-3 py-2 text-sm shadow-sm ${
+                  m.role === "pelanggan"
+                    ? "rounded-2xl rounded-br-md bg-hutan text-white"
+                    : "rounded-2xl rounded-bl-md border border-garis bg-kertas"}`}>
+                  <RichText text={m.text} />
                   {m.toolCalls && m.toolCalls.length > 0 && (
-                    <div className="mt-2 space-y-0.5 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                    <div className="mt-2 space-y-0.5 border-t border-garis pt-2 text-xs text-tanah-muda">
+                      <p className="font-medium text-tanah-muda">Diperiksa Agent Firewall:</p>
                       {m.toolCalls.map((t) => (
                         <div key={t.id}>
-                          {DECISION_ICON[t.decision]} {TOOL_LABEL[t.tool] ?? t.tool}
+                          <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${DECISION_DOT[t.decision]}`} />{TOOL_LABEL[t.tool] ?? t.tool} · {DECISION_TEXT[t.decision]}
                         </div>
                       ))}
                     </div>
@@ -96,21 +139,49 @@ export function ChatWidget() {
                 </div>
               </div>
             ))}
-            {busy && <p className="text-xs text-slate-400">CS sedang mengetik… (aksi diperiksa firewall)</p>}
+
+            {messages.length === 1 && !busy && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {SUGGESTIONS.map((s) => (
+                  <button key={s} onClick={() => sendText(s)}
+                    className="rounded-full border border-hutan bg-kertas px-3 py-1.5 text-left text-xs text-hutan hover:bg-lempung-muda/50">
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {busy && (
+              <div className="flex justify-start">
+                <div className="rounded-2xl rounded-bl-md border border-garis bg-kertas px-3 py-2 shadow-sm">
+                  <div className="flex items-center gap-1" aria-label="CS sedang mengetik">
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-tanah-muda [animation-delay:-0.3s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-tanah-muda [animation-delay:-0.15s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-tanah-muda" />
+                  </div>
+                  <p className="mt-1 text-[11px] text-tanah-muda">aksi sedang diperiksa firewall…</p>
+                </div>
+              </div>
+            )}
           </div>
-          <form onSubmit={send} className="flex gap-2 border-t border-slate-200 p-2">
-            <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000}
-              placeholder="Tulis pesan…" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-600" />
-            <button disabled={busy || !input.trim()} className="rounded-lg bg-emerald-700 px-3 text-sm font-medium text-white disabled:opacity-50">
+
+          <form onSubmit={(e) => { e.preventDefault(); sendText(input); }} className="flex gap-2 border-t border-garis bg-kertas p-2">
+            <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000}
+              placeholder="Tulis pesan…" aria-label="Tulis pesan"
+              className="min-w-0 flex-1 rounded-full border border-garis px-4 py-2 text-sm outline-none focus:border-hutan focus:ring-2 focus:ring-lempung-muda" />
+            <button disabled={busy || !input.trim()}
+              className="rounded-full bg-hutan px-4 text-sm font-medium text-white hover:bg-hutan-muda disabled:opacity-50">
               Kirim
             </button>
           </form>
         </div>
       )}
-      <button onClick={() => setOpen((o) => !o)}
-        className="rounded-full bg-emerald-700 px-5 py-3 font-medium text-white shadow-lg hover:bg-emerald-800">
-        {open ? "Tutup" : "💬 Chat CS"}
+
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className={`fixed bottom-5 right-5 z-50 items-center gap-2 rounded-full bg-hutan px-5 py-3 font-medium text-white shadow-lg
+          transition hover:bg-hutan-muda hover:shadow-xl ${open ? "hidden sm:flex" : "flex"}`}>
+        {open ? <><CloseIcon className="h-4 w-4" /> Tutup</> : <><ChatIcon className="h-5 w-5" /> Tanya CS</>}
       </button>
-    </div>
+    </>
   );
 }

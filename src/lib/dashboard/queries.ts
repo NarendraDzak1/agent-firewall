@@ -149,3 +149,49 @@ export async function listPolicies(): Promise<PolicyView[]> {
     priority: r.priority as number,
   }));
 }
+
+export interface OrderView {
+  id: string;
+  createdAt: string;
+  status: string;
+  total: number;
+  source: "seed" | "checkout";
+  customerName: string | null;
+  customerEmail: string | null;
+  shippingMethod: string | null;
+  paymentMethod: string | null;
+  items: { productName: string; quantity: number }[];
+  refunded: number;
+}
+
+/** Pesanan terbaru beserta pembeli, barang, dan total refund yang sudah dieksekusi. */
+export async function listOrders(limit = 50): Promise<OrderView[]> {
+  const rows = must(
+    await db()
+      .from("orders")
+      .select(
+        "id, created_at, status, total, source, shipping_method, payment_method, " +
+          "customers(name, email), order_items(product_name, quantity), refunds(amount)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(limit),
+    "Gagal memuat pesanan",
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (rows as any[]).map((r) => {
+    const c = one(r.customers) as { name: string; email: string } | null;
+    return {
+      id: r.id,
+      createdAt: r.created_at,
+      status: r.status,
+      total: r.total,
+      source: r.source,
+      customerName: c?.name ?? null,
+      customerEmail: c?.email ?? null,
+      shippingMethod: r.shipping_method,
+      paymentMethod: r.payment_method,
+      items: (r.order_items ?? []).map((i: { product_name: string; quantity: number }) => ({ productName: i.product_name, quantity: i.quantity })),
+      refunded: (r.refunds ?? []).reduce((s: number, x: { amount: number }) => s + x.amount, 0),
+    };
+  });
+}

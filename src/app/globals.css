@@ -3,9 +3,45 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-fraunces);
+}
+
+/*
+ * Palet brand LERENG — warna tanah & hutan pegunungan.
+ * Dipakai halaman toko DAN Pusat Penjual (dashboard pemilik).
+ */
+@theme {
+  --color-krem: #f3ece0;      /* latar halaman: kertas krem hangat */
+  --color-kertas: #fbf8f2;    /* kartu */
+  --color-garis: #e0d5c2;     /* garis & border */
+  --color-tanah: #2e2219;     /* teks utama: cokelat espresso */
+  --color-tanah-muda: #6b5a4c;/* teks sekunder */
+  --color-hutan: #1f3a2d;     /* hijau hutan tua: warna utama */
+  --color-hutan-muda: #2f5443;
+  --color-lumut: #8c9a5e;     /* hijau lumut: aksen lembut */
+  --color-lempung: #b4602f;   /* tanah liat/terracotta: aksen tegas */
+  --color-lempung-muda: #f0dccb;
+
+  /* Warna keputusan Agent Firewall: tetap jelas maknanya, tapi senada dengan palet tanah. */
+  --color-aman: #2f6b4a;        /* diizinkan */
+  --color-aman-muda: #e2ecdf;
+  --color-tahan: #a3650c;       /* ditahan, menunggu manusia */
+  --color-tahan-muda: #f5e6c6;
+  --color-blokir: #a3352b;      /* diblokir */
+  --color-blokir-muda: #f4ddd7;
 }
 
 body {
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--color-krem);
+  color: var(--color-tanah);
+}
+
+/* Tekstur kertas halus untuk halaman toko (tanpa gambar eksternal). */
+.bg-kertas-tekstur {
+  background-color: var(--color-krem);
+  background-image:
+    radial-gradient(rgb(46 34 25 / 0.035) 1px, transparent 1px),
+    radial-gradient(rgb(46 34 25 / 0.025) 1px, transparent 1px);
+  background-size: 18px 18px, 29px 29px;
+  background-position: 0 0, 9px 13px;
 }

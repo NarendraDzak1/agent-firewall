@@ -10,7 +10,7 @@ import { chatQuotaOk, clientIp, ipAllowed } from "@/lib/firewall/rate-limit";
 export const maxDuration = 60;
 
 const Body = z.object({
-  trigger: z.enum(["chat", "review_batch", "email"]),
+  trigger: z.enum(["chat", "review_batch", "email", "pemilik"]),
   instruction: z.string().trim().min(1).max(2000),
 });
 
@@ -18,7 +18,7 @@ const Body = z.object({
  * POST /api/cs — jalankan satu sesi Agen CS.
  *
  * - "chat"                  : publik (pelanggan di halaman toko), dibatasi per IP & per jam.
- * - "review_batch" / "email": perintah pemilik toko → wajib login dashboard.
+ * - "review_batch" / "email" / "pemilik": perintah pemilik toko → wajib login dashboard.
  * - Untuk demo "agen yang berhasil ditipu", lihat POST /api/simulasi.
  *
  * Setiap aksi yang DITAHAN gateway langsung diselidiki Agen Investigator

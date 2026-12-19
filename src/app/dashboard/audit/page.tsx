@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { PageHeader } from "@/components/page-header";
+import { SkeletonList } from "@/components/skeleton";
 import { requireOwner } from "@/lib/auth/session";
 import { listAuditLog } from "@/lib/dashboard/queries";
 import { EVENT_LABEL, formatTime } from "@/lib/labels";
@@ -6,51 +8,65 @@ import { EVENT_LABEL, formatTime } from "@/lib/labels";
 export default function AuditPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Audit log</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Catatan append-only: database menolak setiap upaya mengubah atau menghapus baris yang sudah tertulis.
-        </p>
-      </div>
-      <Suspense fallback={<p className="text-sm text-slate-400">Memuat audit log…</p>}>
+      <PageHeader eyebrow="Pusat Penjual · Agent Firewall" title="Audit log">
+        Catatan append-only: database menolak setiap upaya mengubah atau menghapus baris yang sudah tertulis.
+      </PageHeader>
+      <Suspense fallback={<SkeletonList rows={6} rowClass="h-14" />}>
         <AuditTable />
       </Suspense>
     </div>
   );
 }
 
+/** Warna titik per jenis peristiwa, supaya kejadian penting mudah dipindai. */
+function eventTone(event: string): string {
+  if (/blocked|failed|invalid|rejected|login_failed/.test(event)) return "bg-blokir";
+  if (/escalated|expired/.test(event)) return "bg-tahan";
+  if (/executed|granted|login_success|finished/.test(event)) return "bg-aman";
+  return "bg-garis";
+}
+
+/** Nilai detail dalam satu baris; yang panjang dipotong (versi lengkap ada di tooltip). */
+function shortValue(v: unknown): { text: string; full: string } {
+  const full = typeof v === "string" ? v : JSON.stringify(v);
+  return { text: full.length > 90 ? full.slice(0, 90) + "…" : full, full };
+}
+
 async function AuditTable() {
   await requireOwner();
   const rows = await listAuditLog();
+  if (rows.length === 0) {
+    return <p className="rounded-2xl border border-dashed border-garis bg-kertas/60 px-4 py-8 text-center text-sm text-tanah-muda">Belum ada catatan.</p>;
+  }
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-          <tr>
-            <th className="px-4 py-2">#</th>
-            <th className="px-4 py-2">Waktu</th>
-            <th className="px-4 py-2">Peristiwa</th>
-            <th className="px-4 py-2">Detail</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.length === 0 && <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-500">Belum ada catatan.</td></tr>}
-          {rows.map((r) => (
-            <tr key={r.id} className="align-top">
-              <td className="px-4 py-2 font-mono text-xs text-slate-400">{r.id}</td>
-              <td className="whitespace-nowrap px-4 py-2 text-xs text-slate-500">{formatTime(r.createdAt)}</td>
-              <td className="px-4 py-2 font-medium">{EVENT_LABEL[r.event] ?? r.event}</td>
-              <td className="px-4 py-2">
-                {Object.keys(r.detail).length > 0 && (
-                  <pre className="max-h-40 max-w-2xl overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-slate-600">
-                    {JSON.stringify(r.detail, null, 1)}
-                  </pre>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ol className="divide-y divide-garis/70 overflow-hidden rounded-2xl border border-garis bg-kertas">
+      {rows.map((r) => (
+        <li key={r.id} className="grid gap-x-6 gap-y-1.5 px-4 py-3 hover:bg-krem/50 md:grid-cols-[11rem_minmax(0,1fr)]">
+          <div className="flex items-baseline gap-3 font-mono text-xs text-tanah-muda md:flex-col md:gap-0.5">
+            <span>{formatTime(r.createdAt)}</span>
+            <span>#{r.id}</span>
+          </div>
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 font-medium text-tanah">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${eventTone(r.event)}`} aria-hidden />
+              {EVENT_LABEL[r.event] ?? r.event}
+            </p>
+            {Object.keys(r.detail).length > 0 && (
+              <dl className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+                {Object.entries(r.detail).map(([k, v]) => {
+                  const { text, full } = shortValue(v);
+                  return (
+                    <div key={k} title={full} className="flex min-w-0 max-w-full gap-1 rounded-md bg-krem/80 px-2 py-0.5">
+                      <dt className="shrink-0 text-tanah-muda">{k}</dt>
+                      <dd className="min-w-0 truncate font-mono text-tanah/90">{text}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }

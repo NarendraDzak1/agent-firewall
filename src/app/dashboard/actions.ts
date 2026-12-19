@@ -44,7 +44,7 @@ export async function decide(_prev: ActionState, formData: FormData): Promise<Ac
 
 export async function resetDemo(): Promise<ActionState> {
   const owner = await requireOwner();
-  const { error } = await db().rpc("reset_demo_data");
+  const { error } = await db().rpc("reset_demo_store");
   if (error) return { ok: false, message: `Reset gagal: ${error.message}` };
   await audit({ event: "demo_reset", detail: { by: owner.email } });
   refresh();
@@ -93,4 +93,33 @@ export async function updatePolicy(_prev: ActionState, formData: FormData): Prom
   });
   refresh();
   return { ok: true, message: `Kebijakan "${current.name}" disimpan.` };
+}
+
+/**
+ * Pemilik memperbarui status pengiriman pesanan: dibayar → dikirim → selesai.
+ * Hanya maju satu langkah; pesanan yang dibatalkan atau sudah direfund tidak bisa diubah.
+ * Pemeriksaan "status lama" ikut di query update, jadi dua klik bersamaan tidak bisa
+ * melompati langkah.
+ */
+const NEXT_STATUS = { dibayar: "dikirim", dikirim: "selesai" } as const;
+
+const AdvanceOrder = z.object({
+  orderId: z.string().regex(/^ORD-[0-9]{1,10}$/),
+  from: z.enum(["dibayar", "dikirim"]),
+});
+
+export async function advanceOrderStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const owner = await requireOwner();
+  const parsed = AdvanceOrder.safeParse({ orderId: formData.get("orderId"), from: formData.get("from") });
+  if (!parsed.success) return { ok: false, message: "Data pesanan tidak valid." };
+
+  const { orderId, from } = parsed.data;
+  const to = NEXT_STATUS[from];
+  const { data, error } = await db().from("orders").update({ status: to }).eq("id", orderId).eq("status", from).select("id");
+  if (error) return { ok: false, message: `Gagal memperbarui: ${error.message}` };
+  if (!data || data.length === 0) return { ok: false, message: "Status pesanan sudah berubah. Muat ulang halaman." };
+
+  await audit({ event: "order_status_changed", detail: { by: owner.email, order_id: orderId, from, to } });
+  refresh();
+  return { ok: true };
 }

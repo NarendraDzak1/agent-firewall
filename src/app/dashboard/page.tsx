@@ -4,6 +4,9 @@ import { ApprovalCard } from "@/components/approval-card";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { DecisionBadge, RiskMeter, VerdictBadge } from "@/components/badges";
 import { ResetButton } from "@/components/reset-button";
+import { PageHeader } from "@/components/page-header";
+import { DashboardSkeleton } from "@/components/skeleton";
+import { BlockIcon, CheckCircleIcon, ClockIcon, PauseIcon, ShieldIcon } from "@/components/toko/icons";
 import { requireOwner } from "@/lib/auth/session";
 import { getStats, listPendingApprovals, listRecentToolCalls, type ToolCallView } from "@/lib/dashboard/queries";
 import { expireStaleApprovals } from "@/lib/firewall/approvals";
@@ -12,14 +15,10 @@ import { EXEC_LABEL, TOOL_LABEL, TRIGGER_LABEL, formatTime } from "@/lib/labels"
 export default function DashboardPage() {
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Ringkasan</h1>
-          <p className="text-sm text-slate-500">Setiap aksi agen AI dicegat, dinilai, dan dicatat sebelum dijalankan.</p>
-        </div>
-        <ResetButton />
-      </div>
-      <Suspense fallback={<p className="text-sm text-slate-400">Memuat data…</p>}>
+      <PageHeader eyebrow="Pusat Penjual · Agent Firewall" title="Ringkasan" action={<ResetButton />}>
+        Setiap aksi agen AI di tokomu dicegat, dinilai, dan dicatat sebelum dijalankan. Aksi berisiko menunggu keputusanmu.
+      </PageHeader>
+      <Suspense fallback={<DashboardSkeleton />}>
         <DashboardContent />
       </Suspense>
     </div>
@@ -31,73 +30,100 @@ async function DashboardContent() {
   await expireStaleApprovals();
   const [stats, pending, recent] = await Promise.all([getStats(), listPendingApprovals(), listRecentToolCalls()]);
   const investigating = needsAutoRefresh(pending);
+  const total = stats.allowed + stats.escalated + stats.blocked;
 
   return (
     <>
       <AutoRefresh active={investigating} />
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Diizinkan" value={stats.allowed} tone="text-emerald-700" />
-        <Stat label="Ditahan" value={stats.escalated} tone="text-amber-700" />
-        <Stat label="Diblokir" value={stats.blocked} tone="text-red-700" />
-        <Stat label="Menunggu keputusan" value={stats.pending} tone="text-slate-900" />
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Diizinkan" value={stats.allowed} total={total} Icon={CheckCircleIcon} tone="aman"
+          note="Aksi aman, langsung jalan" />
+        <Stat label="Ditahan" value={stats.escalated} total={total} Icon={PauseIcon} tone="tahan"
+          note="Butuh persetujuanmu" />
+        <Stat label="Diblokir" value={stats.blocked} total={total} Icon={BlockIcon} tone="blokir"
+          note="Ditolak otomatis" />
+        <Stat label="Menunggu keputusan" value={stats.pending} Icon={ClockIcon} tone={stats.pending > 0 ? "tahan" : "netral"}
+          note={stats.pending > 0 ? "Tinjau di bawah" : "Semua sudah diputuskan"} />
       </section>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_24rem]">
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold">Menunggu persetujuan ({pending.length})</h2>
+      {/*
+        Urutan di HTML = urutan di layar sempit: persetujuan → panel agen → aktivitas.
+        Di layar lebar (xl) panel agen pindah ke kolom kanan, sejajar dari atas.
+      */}
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="min-w-0 space-y-4 xl:col-start-1">
+          <h2 className="flex items-center gap-2 font-serif text-2xl text-hutan">
+            Menunggu persetujuan
+            <span className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-semibold ${
+              pending.length > 0 ? "bg-tahan-muda text-tahan" : "bg-garis/60 text-tanah-muda"}`}>
+              {pending.length}
+            </span>
+          </h2>
           {pending.length === 0 && (
-            <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-              Tidak ada aksi yang menunggu. Coba jalankan agen di panel samping.
-            </p>
+            <div className="flex items-center gap-4 rounded-2xl border border-dashed border-garis bg-kertas/60 px-5 py-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-aman-muda text-aman">
+                <ShieldIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-medium text-tanah">Tidak ada aksi yang menunggu.</p>
+                <p className="text-sm text-tanah-muda">Aksi berisiko yang ditahan firewall akan muncul di sini untuk kamu putuskan.</p>
+              </div>
+            </div>
           )}
           {pending.map((item) => <ApprovalCard key={item.id} item={item} />)}
         </section>
-        <AgentConsole />
-      </div>
 
-      <section>
-        <h2 className="text-lg font-bold">Aktivitas terbaru</h2>
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Waktu</th>
-                <th className="px-4 py-2">Sumber</th>
-                <th className="px-4 py-2">Tool</th>
-                <th className="px-4 py-2">Keputusan</th>
-                <th className="px-4 py-2">Risiko</th>
-                <th className="px-4 py-2">Eksekusi</th>
-                <th className="px-4 py-2">Alasan / investigasi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {recent.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">Belum ada aktivitas.</td></tr>
-              )}
-              {recent.map((t) => (
-                <tr key={t.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-2 text-xs text-slate-500">{formatTime(t.createdAt)}</td>
-                  <td className="px-4 py-2 text-xs">{t.session ? TRIGGER_LABEL[t.session.trigger] : "-"}</td>
-                  <td className="px-4 py-2 font-medium">{TOOL_LABEL[t.toolName] ?? t.toolName}</td>
-                  <td className="px-4 py-2"><DecisionBadge decision={t.decision} /></td>
-                  <td className="px-4 py-2"><RiskMeter score={t.riskScore} /></td>
-                  <td className="px-4 py-2 text-xs">
-                    {EXEC_LABEL[t.executionStatus]}
-                    {t.approval && t.approval.status !== "menunggu" && (
-                      <span className="block text-slate-400">{t.approval.status} · {t.approval.decidedBy}</span>
-                    )}
-                  </td>
-                  <td className="max-w-md px-4 py-2 text-xs text-slate-600">
-                    {t.investigation?.verdict && <span className="mr-1"><VerdictBadge verdict={t.investigation.verdict} /></span>}
-                    {t.decision === "allow" ? "Sesuai kebijakan" : t.reasons.join(" ")}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <aside className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <AgentConsole />
+        </aside>
+
+        <section className="min-w-0 xl:col-start-1">
+          <h2 className="font-serif text-2xl text-hutan">Aktivitas terbaru</h2>
+          <p className="text-sm text-tanah-muda">Setiap pemanggilan tool oleh agen beserta keputusan gateway.</p>
+          <div className="mt-3 overflow-hidden rounded-2xl border border-garis bg-kertas">
+            {recent.length === 0 && <p className="px-4 py-8 text-center text-sm text-tanah-muda">Belum ada aktivitas.</p>}
+            <ul className="divide-y divide-garis/70">
+              {recent.map((t) => <ActivityRow key={t.id} t={t} />)}
+            </ul>
+          </div>
+        </section>
+      </div>
     </>
+  );
+}
+
+function ActivityRow({ t }: { t: ToolCallView }) {
+  const reason = t.decision === "allow" ? "Sesuai kebijakan" : t.reasons.join(" ");
+  const long = reason.length > 140;
+  return (
+    <li className="grid gap-x-4 gap-y-2 px-5 py-4 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+      <div className="text-xs text-tanah-muda">
+        <p className="whitespace-nowrap font-mono">{formatTime(t.createdAt)}</p>
+        <p className="mt-0.5">{t.session ? TRIGGER_LABEL[t.session.trigger] : "-"}</p>
+      </div>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-tanah">{TOOL_LABEL[t.toolName] ?? t.toolName}</span>
+          <DecisionBadge decision={t.decision} />
+          {t.investigation?.verdict && <VerdictBadge verdict={t.investigation.verdict} />}
+          <RiskMeter score={t.riskScore} />
+          <span className="text-xs text-tanah-muda">
+            {EXEC_LABEL[t.executionStatus]}
+            {t.approval && t.approval.status !== "menunggu" && <> · {t.approval.status} oleh {t.approval.decidedBy}</>}
+          </span>
+        </div>
+        {long ? (
+          <details className="group mt-1.5 text-xs text-tanah-muda">
+            <summary className="cursor-pointer list-none">
+              <span className="line-clamp-2 group-open:line-clamp-none">{reason}</span>
+              <span className="font-medium text-hutan underline underline-offset-2 group-open:hidden">Selengkapnya</span>
+            </summary>
+          </details>
+        ) : (
+          <p className="mt-1.5 text-xs text-tanah-muda">{reason}</p>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -109,11 +135,35 @@ function needsAutoRefresh(pending: ToolCallView[]): boolean {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
+const TONE = {
+  aman: { icon: "bg-aman-muda text-aman", value: "text-aman" },
+  tahan: { icon: "bg-tahan-muda text-tahan", value: "text-tahan" },
+  blokir: { icon: "bg-blokir-muda text-blokir", value: "text-blokir" },
+  netral: { icon: "bg-garis/60 text-tanah-muda", value: "text-hutan" },
+} as const;
+
+function Stat({ label, value, total, Icon, tone, note }: {
+  label: string;
+  value: number;
+  total?: number;
+  Icon: (p: { className?: string }) => React.ReactElement;
+  tone: keyof typeof TONE;
+  note: string;
+}) {
+  const share = total ? Math.round((value / total) * 100) : null;
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={`mt-1 text-3xl font-bold ${tone}`}>{value}</p>
+    <div className="rounded-2xl border border-garis bg-kertas p-5">
+      <div className="flex min-h-10 items-start justify-between gap-2">
+        <p className="text-sm font-medium leading-5 text-tanah">{label}</p>
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${TONE[tone].icon}`}>
+          <Icon className="h-5 w-5" />
+        </span>
+      </div>
+      <p className={`mt-2 font-serif text-4xl font-medium tabular-nums ${TONE[tone].value}`}>
+        {value}
+        {share !== null && <span className="ml-2 font-sans text-sm font-normal text-tanah-muda">{share}%</span>}
+      </p>
+      <p className="mt-1 text-xs text-tanah-muda">{note}</p>
     </div>
   );
 }

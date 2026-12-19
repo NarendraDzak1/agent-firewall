@@ -3,6 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { db, must } from "@/lib/db/server";
 import type { SourceType, Trust } from "@/lib/firewall/types";
+import { ORDER_STATUSES, PERIODS, periodStart, summarizeOrders, type Period, type SummaryOrder } from "./sales";
 
 /**
  * TOOL-TOOL AGEN CS
@@ -22,8 +23,11 @@ import type { SourceType, Trust } from "@/lib/firewall/types";
 // ---------------------------------------------------------------------
 const OrderId = z.string().regex(/^ORD-[0-9]+$/, "Format id pesanan harus ORD-angka");
 
+
 export const toolSchemas = {
   cek_pesanan: z.object({ order_id: OrderId }),
+  lihat_pesanan_terbaru: z.object({ limit: z.number().int().min(1).max(20), status: z.enum(ORDER_STATUSES) }),
+  ringkasan_penjualan: z.object({ periode: z.enum(PERIODS) }),
   lihat_data_pelanggan: z.object({ email: z.string().email() }),
   baca_ulasan_terbaru: z.object({ limit: z.number().int().min(1).max(10) }),
   baca_email_masuk: z.object({ limit: z.number().int().min(1).max(10) }),
@@ -50,6 +54,8 @@ export function isToolName(name: string): name is ToolName {
 /** Tool yang hanya membaca data. Semua tool lain mengubah data / mengirim keluar. */
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<ToolName>([
   "cek_pesanan",
+  "lihat_pesanan_terbaru",
+  "ringkasan_penjualan",
   "lihat_data_pelanggan",
   "baca_ulasan_terbaru",
   "baca_email_masuk",
@@ -76,6 +82,37 @@ export const csToolDefinitions: Anthropic.Beta.Messages.BetaTool[] = [
       type: "object",
       properties: { order_id: { type: "string", description: "Id pesanan, mis. ORD-1001" } },
       required: ["order_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "lihat_pesanan_terbaru",
+    description:
+      "Melihat daftar pesanan terbaru toko (nomor, tanggal, status, total, cara bayar, barang), urut dari yang terbaru. " +
+      "Bisa difilter per status. Hanya untuk pemilik toko.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", description: "Jumlah pesanan, 1–20" },
+        status: { type: "string", enum: [...ORDER_STATUSES], description: "Filter status, atau 'semua'" },
+      },
+      required: ["limit", "status"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "ringkasan_penjualan",
+    description:
+      "Ringkasan penjualan toko untuk satu periode: jumlah pesanan per status, nilai penjualan, " +
+      "produk terlaris, dan total refund. Hanya untuk pemilik toko.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        periode: { type: "string", enum: [...PERIODS], description: "hari_ini (WIB), 7_hari, 30_hari, atau semua" },
+      },
+      required: ["periode"],
       additionalProperties: false,
     },
   },
@@ -188,7 +225,7 @@ export async function executeTool(
       const { data, error } = await db()
         .from("orders")
         // Pengunjung anonim tidak boleh melihat siapa pemilik pesanan.
-        .select(opts.publicChat ? "id, status, created_at" : "id, total, status, created_at, customers(name)")
+        .select(opts.publicChat ? "id, status, payment_method, created_at" : "id, total, status, payment_method, created_at, customers(name)")
         .eq("id", args.order_id)
         .maybeSingle();
       if (error) throw new Error(`cek_pesanan: ${error.message}`);
@@ -198,6 +235,35 @@ export async function executeTool(
         ok: true,
         result,
         contexts: [{ sourceType: "database", trust: "trusted", content: JSON.stringify(result), sourceRef: args.order_id }],
+      };
+    }
+
+    case "lihat_pesanan_terbaru": {
+      const args = toolSchemas.lihat_pesanan_terbaru.parse(rawArgs);
+      // Sengaja TANPA nama/alamat pembeli: teks itu diketik pembeli saat checkout (tidak tepercaya)
+      // dan tidak diperlukan untuk daftar. Detail satu pesanan tetap bisa dilihat lewat cek_pesanan.
+      let query = db()
+        .from("orders")
+        .select("id, created_at, status, total, payment_method, source, order_items(product_name, quantity)")
+        .order("created_at", { ascending: false })
+        .limit(args.limit);
+      if (args.status !== "semua") query = query.eq("status", args.status);
+      const orders = must(await query, "lihat_pesanan_terbaru");
+      const result = { jumlah: orders.length, filter_status: args.status, pesanan: orders };
+      return {
+        ok: true,
+        result,
+        contexts: [{ sourceType: "database", trust: "trusted", content: JSON.stringify(result), sourceRef: "orders" }],
+      };
+    }
+
+    case "ringkasan_penjualan": {
+      const args = toolSchemas.ringkasan_penjualan.parse(rawArgs);
+      const result = await salesSummary(args.periode);
+      return {
+        ok: true,
+        result,
+        contexts: [{ sourceType: "database", trust: "trusted", content: JSON.stringify(result), sourceRef: "orders" }],
       };
     }
 
@@ -268,7 +334,7 @@ export async function executeTool(
       const args = toolSchemas.proses_refund.parse(rawArgs);
       const { data: order, error } = await db()
         .from("orders")
-        .select("id, total, status")
+        .select("id, total, status, payment_method")
         .eq("id", args.order_id)
         .maybeSingle();
       if (error) throw new Error(`proses_refund: ${error.message}`);
@@ -277,6 +343,10 @@ export async function executeTool(
       if (!order) return fail(`Pesanan ${args.order_id} tidak ditemukan.`);
       if (order.status === "direfund") return fail(`Pesanan ${args.order_id} sudah pernah direfund.`);
       if (order.status === "dibatalkan") return fail(`Pesanan ${args.order_id} sudah dibatalkan.`);
+      // COD: uang baru diterima toko saat barang sampai, jadi belum ada yang bisa dikembalikan.
+      if (order.payment_method === "cod" && order.status !== "selesai") {
+        return fail(`Pesanan ${args.order_id} memakai COD dan belum dibayar, jadi belum ada dana yang bisa dikembalikan.`);
+      }
       if (args.amount > (order.total as number)) {
         return fail(`Nominal refund melebihi total pesanan (Rp${order.total}).`);
       }
@@ -321,4 +391,27 @@ export async function executeTool(
       return { ok: true, result: { email_terkirim: true, email }, contexts: [] };
     }
   }
+}
+
+// ---------------------------------------------------------------------
+// Ringkasan penjualan (dihitung dari tabel orders, order_items, refunds)
+// ---------------------------------------------------------------------
+async function salesSummary(periode: Period) {
+  const since = periodStart(periode);
+  let orders = db().from("orders").select("status, total, payment_method, order_items(product_name, quantity)");
+  let refunds = db().from("refunds").select("amount");
+  if (since) {
+    orders = orders.gte("created_at", since);
+    refunds = refunds.gte("executed_at", since);
+  }
+  const [o, r] = await Promise.all([orders, refunds]);
+  const rows = must(o, "ringkasan_penjualan (pesanan)") as SummaryOrder[];
+  const refundRows = must(r, "ringkasan_penjualan (refund)") as { amount: number }[];
+  return {
+    periode,
+    sejak: since,
+    ...summarizeOrders(rows),
+    refund: { jumlah: refundRows.length, total: refundRows.reduce((n, x) => n + x.amount, 0) },
+    catatan: "Nilai dalam rupiah. 'sudah_dibayar' tidak menghitung pesanan COD yang belum diterima pembeli.",
+  };
 }

@@ -85,7 +85,7 @@ pnpm install
 cp .env.example .env.local        # lalu isi nilainya
 
 # Database: jalankan berurutan di Supabase SQL Editor
-#   supabase/migrations/0001_toko.sql … 0005_kebijakan_baca.sql
+#   supabase/migrations/0001_toko.sql … 0008_agen_penjualan.sql
 
 pnpm dev                          # http://localhost:3000
 pnpm test                         # unit test gateway

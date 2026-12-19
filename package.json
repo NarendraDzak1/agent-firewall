@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/firewall.test.ts"
+    "test": "node --test tests/firewall.test.ts tests/toko.test.ts tests/sales.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
