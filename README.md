@@ -6,7 +6,7 @@ Agen AI CS kini bisa mengecek pesanan, memproses refund, dan mengirim email send
 
 Dibuat untuk **Tech League 2026 (GDGoC IPB), cabang Software Development**. Pelanggan sasaran: UMKM/toko online yang memakai agen AI untuk customer service.
 
-- 🌐 **Aplikasi live:** https://agent-firewall-chi.vercel.app
+- 🌐 **Aplikasi live:** https://lerengkopi.vercel.app
 - 🎥 **Video demo:** `TODO`
 
 ---
